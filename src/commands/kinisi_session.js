@@ -1,6 +1,7 @@
 // File: kinisi_session.js
 // Shared API-v2 framing, readiness and clock exchange for serial and proxy transports.
 import { Commands, INIT, READY, ERROR, TIME_SYNC_REQUEST, TIME_SYNC_RESPONSE,
+  INITIALIZE_GPIO_PIN, GET_GPIO_PIN_STATE, SET_GPIO_PIN_STATE, TOGGLE_GPIO_PIN_STATE,
   INITIALIZE_MECANUM_PLATFORM_ORIENTED, INITIALIZE_OMNI_PLATFORM_ORIENTED, GET_IMU_MOUNT, SET_IMU_MOUNT, GET_BOARD_MOUNT, SET_BOARD_MOUNT,
   GET_FEEDBACK_SOURCE_HEALTH, GET_FEEDBACK_IMU_CHANNELS, SET_FEEDBACK_FUSION_MOUNT, GET_FEEDBACK_FUSION_MOUNT, FeedbackSourceVectorKind, SET_FEEDBACK_SOURCE, GET_FEEDBACK_SOURCE_STATUS, GET_FEEDBACK_SOURCE_VECTOR,
   SET_IMU_TRACKING, GET_IMU_TRACKING_STATUS, GET_IMU_TRACKING_VECTOR, GET_IMU_TRACKING_CONFIGURATION,
@@ -12,7 +13,7 @@ import { Commands, INIT, READY, ERROR, TIME_SYNC_REQUEST, TIME_SYNC_RESPONSE,
 import { POSITION_COMMANDS, supportsPositionControl, POSITION_PID_COMMANDS, supportsPositionPidControl } from './position_control.js';
 import { supportsTemperatureRead } from './temperature.js';
 import { supportsImuRead } from './imu.js';
-import { supportsMecanumOrientation, supportsOmniOrientation, supportsBoardMounting, supportsImuMounting } from './board_profile.js';
+import { supportsMecanumOrientation, supportsOmniOrientation, supportsBoardMounting, supportsImuMounting, requiresNanoGpioUpdate } from './board_profile.js';
 import { ConfigurationField, readMecanumRollerOrientation, readOmniWheelOrientation } from './configuration.js';
 import { mountToWire, mountGeometry } from './imu_mount.js';
 import { getBoardProfile, supportsBoardSensor, supportsMotorCurrent, supportsMotorFaults, getMotorCurrentLimitOptions, supportsMotorCurrentLimit, getPwmFrequencyOptions, supportsPwmFrequency, supportsConfigurationPersistence, supportsDriverSleep, supportsBoardIdle, supportsFusionExperiment, supportsImuTracking, supportsFeedbackSourceSelector, supportsFeedbackSourceHealth } from './board_profile.js';
@@ -344,6 +345,8 @@ export class KinisiSession extends Commands {
     if ((command === GET_IMU_MOUNT || command === SET_IMU_MOUNT) && !this.supportsImuMounting())
       throw new ProtocolError('IMU mounting requires READY, exact v0.4.0 capability and protocol 2.23+');
     if (!this.ready) throw new ProtocolError('Controller is not ready; complete INIT first');
+    if ([INITIALIZE_GPIO_PIN, GET_GPIO_PIN_STATE, SET_GPIO_PIN_STATE, TOGGLE_GPIO_PIN_STATE].includes(command) && requiresNanoGpioUpdate(this.boardInfo))
+      throw new ProtocolError('Update Nano firmware to protocol 2.27 or newer before using J101 GPIO.');
     if ([GET_FEEDBACK_SOURCE_HEALTH, GET_FEEDBACK_IMU_CHANNELS].includes(command) && !this.supportsFeedbackSourceHealth())
       throw new ProtocolError('Tracking source health requires READY, exact v0.4.0 capability and protocol 2.22+');
     if ([SET_FEEDBACK_SOURCE, GET_FEEDBACK_SOURCE_STATUS, GET_FEEDBACK_SOURCE_VECTOR, SET_FEEDBACK_FUSION_MOUNT, GET_FEEDBACK_FUSION_MOUNT].includes(command) && !this.supportsFeedbackSourceSelector())
@@ -367,7 +370,7 @@ export class KinisiSession extends Commands {
     if (rollerRead && bytes(payload)[1] !== 0)
       throw new RangeError('Mecanum roller orientation requires field index zero');
     if ((command === SAVE_CONFIGURATION || (command === GET_CONFIGURATION_FIELD && !rollerRead && !omniRead)) && !this.supportsConfigurationPersistence())
-      throw new ProtocolError('Configuration persistence requires a known v0.4 board and firmware protocol 2.14 or newer');
+      throw new ProtocolError('Configuration persistence requires Nano 1.0 with protocol 2.27+ or Kinisi v0.4 with protocol 2.14+');
     if ([SUBSCRIBE, SUBSCRIBE_WITH_MODE, SUBSCRIBE_CONFIGURED, UNSUBSCRIBE].includes(command)) {
       if (!supportsTelemetry(this.boardInfo)) throw new ProtocolError('Subscriptions require firmware protocol 2.6 or newer');
       if (command === SUBSCRIBE_CONFIGURED && this.boardInfo.protocol_minor < 12)

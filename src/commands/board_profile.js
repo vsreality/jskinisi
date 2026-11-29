@@ -62,11 +62,19 @@ export function supportsPwmFrequency(info) {
   return info?.protocol_major === 2 && info.protocol_minor >= 13 && getPwmFrequencyOptions(info) !== null;
 }
 
-/** Persistence is implemented only for the exact v0.4 hardware profile. */
+/** The exact profile advertises storage; Nano 1.0 first shipped it in protocol 2.27. */
 export function supportsConfigurationPersistence(info) {
+  const profile = getBoardProfile(info);
+  if (profile?.capabilities?.configuration_persistence !== true || profile.board.model !== 1) return false;
+  const minimum = { '0.3.1': 27, '0.4.0': 14 }[profile.board.revision];
+  return minimum !== undefined && info.protocol_major === 2 && Number.isInteger(info.protocol_minor) &&
+    info.protocol_minor >= minimum && info.protocol_minor <= 255;
+}
+
+export function requiresNanoGpioUpdate(info) {
   const board = getBoardProfile(info)?.board;
-  return info?.protocol_major === 2 && Number.isInteger(info.protocol_minor) && info.protocol_minor >= 14 &&
-    board?.model === 1 && board.revision === '0.4.0';
+  return board?.model === 1 && board.revision === '0.3.1' &&
+    (info.protocol_major !== 2 || !Number.isInteger(info.protocol_minor) || info.protocol_minor < 27);
 }
 
 /** The inhibit has different hardware behavior on the exact supported boards. */

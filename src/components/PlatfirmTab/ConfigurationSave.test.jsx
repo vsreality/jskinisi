@@ -88,10 +88,11 @@ it('discards pending save success after disconnect and reads a fresh connection 
   expect(c.initialize_differential_platform).not.toHaveBeenCalled();
 });
 
-it.each([{}, { protocol_minor: 13 }, { board_minor: 3 }, { board_patch: 1 }])('gates unavailable identity %s', async override => {
+it.each([{}, { protocol_minor: 13 }, { board_minor: 3 }, { board_patch: 1 },
+  { board_minor: 3, board_patch: 1, protocol_minor: 26 }, { board_minor: 3, board_patch: 2, protocol_minor: 27 }])('gates unavailable identity %s', async override => {
   const c = client(); c.boardInfo = Object.keys(override).length ? { ...boardInfo, ...override } : null;
   render(<ConfigurationSave controller={c} isConnected onLoaded={vi.fn()} onBusy={vi.fn()} />);
-  expect(screen.getByText(/Requires a known Kinisi v0.4/)).toBeInTheDocument();
+  expect(screen.getByText(/Requires Nano 1.0/)).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   await waitFor(() => expect(c.get_configuration_field).not.toHaveBeenCalled());
 });
@@ -327,4 +328,21 @@ it('uses the original Omni initializer on older firmware and never requests fiel
   click('Initialize');
   await waitFor(() => expect(c.initialize_omni_platform).toHaveBeenCalledExactlyOnceWith(false,false,false,false,false,false,.1,.15,1425.1));
   expect(c.get_configuration_field).not.toHaveBeenCalled();
+});
+it('loads and saves Nano 1.0 setup; a FRAM fault leaves running setup readable', async () => {
+  const c = client();
+  c.boardInfo = {...boardInfo,board_minor:3,board_patch:1,protocol_minor:27};
+  render(<ConfigurationSave controller={c} isConnected onLoaded={vi.fn()} onBusy={vi.fn()} />);
+  await screen.findByText(/Running differential setup loaded/);
+  expect(c.save_configuration).not.toHaveBeenCalled();
+  click('Save configuration');
+  await screen.findByText(/Configuration saved and verified/);
+  c.save_configuration.mockRejectedValueOnce({code:ErrorCode.SENSOR_NOT_AVAILABLE});
+  click('Save configuration');
+  await screen.findByText(/Onboard configuration storage is unavailable/);
+  expect(screen.queryByText(/Configuration saved and verified/)).not.toBeInTheDocument();
+  click('Read running setup');
+  await screen.findByText(/Running differential setup loaded/);
+  expect(c.save_configuration).toHaveBeenCalledTimes(2);
+  expect(c.initialize_differential_platform).not.toHaveBeenCalled();
 });

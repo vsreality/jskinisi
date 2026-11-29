@@ -38,7 +38,9 @@ def validate(bundle):
             require(isinstance(vector, list) and len(vector) == 3 and
                     all(integer(v, -(2**31), 2**31 - 1) for v in vector), 'Invalid intrinsic IMU vector')
         if 'capabilities' in profile:
-            fields(profile['capabilities'], ('fusion_experiment',) + tuple(key for key in ('imu_tracking', 'feedback_source_selector', 'feedback_source_health', 'imu_mounting') if key in profile['capabilities']), 'capabilities')
+            fields(profile['capabilities'], ('fusion_experiment',) + tuple(key for key in ('configuration_persistence', 'imu_tracking', 'feedback_source_selector', 'feedback_source_health', 'imu_mounting') if key in profile['capabilities']), 'capabilities')
+            if 'configuration_persistence' in profile['capabilities']:
+                require(type(profile['capabilities']['configuration_persistence']) is bool, 'Invalid configuration persistence capability')
             if 'imu_mounting' in profile['capabilities']:
                 require(type(profile['capabilities']['imu_mounting']) is bool, 'Invalid IMU mounting capability')
             require(type(profile['capabilities']['fusion_experiment']) is bool, 'Invalid fusion capability')

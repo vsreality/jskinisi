@@ -288,7 +288,7 @@ Applying a frequency stops every motor and motor/platform controller and leaves
 them stopped. It preserves duty-cycle resolution, motor direction configuration,
 and driver current-limit settings. Restart motion explicitly. The selected frequency
 survives motor initialization and disconnect/reconnect. Reboot restores the default,
-unless v0.4 firmware restores an explicitly saved configuration (protocol 2.14+).
+unless a board with configuration persistence restores an explicitly saved setup.
 GET reads the board's active frequency selection without changing outputs.
 Unsupported values are rejected; they are never silently rounded.
 
@@ -311,11 +311,13 @@ still reach the board for validation. Older firmware is rejected locally before 
 
 ## Save and restore board configuration
 
-Configuration persistence requires a ready connection, protocol 2.14 or newer
-within major 2, and the exact bundled Kinisi v0.4 (`model: 1`, revision `0.4.0`)
-profile. `controller.supportsConfigurationPersistence()` checks all three. Unlike
-some read-only sensor commands, explicit persistence commands are also rejected
-locally for unknown board identities; the SDK never guesses storage support.
+A ready session checks the exact INIT board identity, protocol major 2 and
+`capabilities.configuration_persistence` in the public profile.
+`controller.supportsConfigurationPersistence()` accepts model 1 revision
+`0.4.0` on protocol 2.14+ and Nano 1.0 revision `0.3.1` on protocol 2.27+.
+Update earlier Nano firmware before using J101 GPIO. Protocol 2.27 is required for the final pin map.
+On earlier Nano firmware, apply the setup after each power cycle. Unknown identities and unsupported
+versions reject persistence commands locally before any transport I/O.
 
 ```js
 import { ConfigurationField } from './src/commands/configuration.js';
@@ -337,7 +339,7 @@ origin or PID-controller state. Driver current-limit settings remain subject to
 their startup defaults. A successful ACK confirms a durable, verified save;
 controller errors and connection timeouts reject the promise. After a timeout,
 the save outcome is unknown: reconnect and explicitly save again before relying
-on it. A subsequent boot restores valid saved setup with outputs stopped.
+on it. A subsequent boot restores valid saved setup with outputs stopped. With empty, invalid or unreadable storage, the board boots stopped and accepts manual setup. Nano 1.0 stores encoder-based platform setup and has no onboard IMU or temperature sensor.
 
 The Platform page reads the running setup when opened on a supported, ready
 board. It fills the platform form without sending initialization, save or motion
@@ -383,7 +385,7 @@ Import the enum from `kinisi_commands.js` or `kinisi_session.js`.
 Mirrored rollers require unequal wheel-center length and width for yaw.
 The original `initialize_mecanum_platform(...)` keeps its 12 arguments and
 always selects Standard. Earlier firmware supports only that initializer.
-Configuration storage and fields 0–6 retain their original v0.4 requirements.
+Configuration storage and fields 0–6 require a persistence-capable board and matching protocol.
 
 Protocol 2.26 adds `initialize_omni_platform_oriented(...)` and field 8, index 0,
 on every controller. Import `OmniWheelOrientation` from `kinisi_session.js`.
@@ -403,8 +405,8 @@ if (controller.supportsOmniOrientation()) {
 
 The original nine-argument `initialize_omni_platform(...)` always selects
 `REAR`. Choose this initializer for older firmware. A running Omni setup
-includes `wheelOrientation` in the configuration snapshot. v0.4 can save
-and restore either layout. Older saved Omni setups restore as `REAR`.
+includes `wheelOrientation` in the configuration snapshot. Kinisi v0.4 and
+Nano 1.0 can save and restore either layout. Older saved Omni setups restore as `REAR`.
 
 An encoder resolution of zero denotes an uninitialized encoder and is valid for
 open-loop platform setup; it does not prevent saving. Separately configured
