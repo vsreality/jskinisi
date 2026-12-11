@@ -1,17 +1,26 @@
 // API-v2 actions display controller errors and await command acknowledgements.
 import { useCommandAction } from '../../hooks/useCommandAction';
 import React, { useState, useContext } from 'react';
+import { getBoardProfile, requiresNanoGpioUpdate } from '../../commands/board_profile';
 import { ControllerContext } from '../../contexts/ControllerContext';
 import './GPIOTab.css';
 
 const GPIOModes = ['INPUT_PULLDOWN', 'INPUT_PULLUP', 'INPUT_NOPULL', 'OUTPUT'];
 
 function GPIOTab() {
-    const [commandError, runCommand] = useCommandAction();
     const { controller } = useContext(ControllerContext);
-    const [gpioStates, setGpioStates] = useState(new Array(8).fill(0));
-    const [gpioModes, setGpioModes] = useState(new Array(8).fill(0));
-    const [gpioValues, setGpioValues] = useState(new Array(8).fill('unknown'));
+    const profile = getBoardProfile(controller?.boardInfo);
+    const needsUpdate = requiresNanoGpioUpdate(controller?.boardInfo);
+    const count = needsUpdate ? 0 : profile?.resources.gpio ?? 0;
+    return <GPIOControls key={needsUpdate ? 'nano-firmware-update' : profile?.board.revision ?? 'unidentified'} controller={controller}
+        count={count} needsUpdate={needsUpdate} />;
+}
+
+function GPIOControls({ controller, count, needsUpdate }) {
+    const [commandError, runCommand] = useCommandAction();
+    const [gpioStates, setGpioStates] = useState(() => Array(count).fill(0));
+    const [gpioModes, setGpioModes] = useState(() => Array(count).fill(0));
+    const [gpioValues, setGpioValues] = useState(() => Array(count).fill('unknown'));
 
     const handleModeChange = async (index, mode) => {
         await controller.initialize_gpio_pin(parseInt(index), parseInt(mode));
@@ -52,6 +61,9 @@ function GPIOTab() {
                 <div><h2>Status LED</h2><p className="section-help">Toggle the board LED to check its response.</p></div>
                 <button className='k-button' onClick={() => runCommand(toggleStatusLED)}>Toggle Status LED</button>
             </section>
+            {!count && <p>{needsUpdate
+                ? 'Update Nano firmware to protocol 2.27 or newer before using J101 GPIO.'
+                : 'GPIO pins are unavailable for this board profile.'}</p>}
             <div className='gpio-container' aria-label="GPIO pins">
             {gpioModes.map((mode, index) => (
                 <div key={index} id={`GPIO${index}`} className="gpio-div">
